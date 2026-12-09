@@ -1,0 +1,8 @@
+.DS_Store
+.idea
+*.ipa
+
+frida/
+node_modules/
+.venv/
+__pycache__/

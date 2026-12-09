@@ -1,0 +1,21 @@
+# decrypted artifacts
+output/
+*.ipa
+
+# local device config (contains the device password)
+config.env
+
+# python env + build output
+frida-ios-dump/.venv/
+.venv/
+__pycache__/
+*.pyc
+
+# node
+frida-ios-dump/node_modules/
+node_modules/
+
+# runtime
+.tunnel.log
+*.log
+nohup.out

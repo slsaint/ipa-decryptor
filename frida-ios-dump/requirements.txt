@@ -1,0 +1,5 @@
+frida>=17.23.3,<18
+frida-tools>=14
+paramiko>=3
+scp>=0.15
+tqdm>=4.66

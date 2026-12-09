@@ -1,0 +1,9 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Name=ipa decryptor
+Comment=Dump decrypted IPAs from a jailbroken iOS device
+Exec=bash -c 'cd "/home/sai9t/Tools/ipa decryptor" && ./ipa-decryptor-gui.sh'
+Icon=phone
+Terminal=false
+Categories=Development;Utility;
