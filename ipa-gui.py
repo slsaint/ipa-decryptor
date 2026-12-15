@@ -10,10 +10,11 @@ import os
 import re
 import sys
 import queue
+import shutil
 import threading
 import subprocess
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "decrypt-ipa.sh")
@@ -37,9 +38,63 @@ class App(tk.Tk):
         self.proc = None
         self.q = queue.Queue()
         self.apps = []          # list of (pid, name, bundle)
+        self.ssh_user = "root"
+        self.device_host = ""
+        self.ssh_pass = None    # filled from config.env or prompted on demand
+        self._read_config()
         self._build()
         self.after(80, self._drain)
         self.refresh_apps()
+
+    # ---------- device password ----------
+    def _read_config(self):
+        """Pick up SSH_USER / DEVICE_HOST / SSH_PASS from config.env, if present."""
+        cfg_pass = ""
+        try:
+            with open(os.path.join(HERE, "config.env")) as f:
+                for ln in f:
+                    ln = ln.strip()
+                    if ln.startswith("#") or "=" not in ln:
+                        continue
+                    k, v = ln.split("=", 1)
+                    k, v = k.strip(), v.strip().strip('"').strip("'")
+                    if k == "SSH_USER" and v:
+                        self.ssh_user = v
+                    elif k == "DEVICE_HOST":
+                        self.device_host = v
+                    elif k == "SSH_PASS":
+                        cfg_pass = v
+        except Exception:
+            pass
+        self.ssh_pass = cfg_pass or None
+
+    def ensure_password(self, force=False):
+        """Return the SSH password, prompting (masked) if we don't have one yet."""
+        if self.ssh_pass and not force:
+            return self.ssh_pass
+        pw = simpledialog.askstring(
+            "Device SSH password",
+            f"SSH password for {self.ssh_user}@{self.device_host or 'device'}:",
+            show="*", parent=self)
+        if pw:
+            self.ssh_pass = pw
+        return self.ssh_pass
+
+    def _env(self):
+        e = os.environ.copy()
+        if self.ssh_pass:
+            e["IPA_SSH_PASS"] = self.ssh_pass
+        return e
+
+    def _usb_present(self):
+        exe = shutil.which("idevice_id")
+        if not exe:
+            return False
+        try:
+            r = subprocess.run([exe, "-l"], capture_output=True, text=True, timeout=5)
+            return bool(r.stdout.strip())
+        except Exception:
+            return False
 
     # ---------- layout ----------
     def _build(self):
@@ -51,6 +106,8 @@ class App(tk.Tk):
         self.status.pack(side="left", fill="x", expand=True)
         self.refresh_btn = ttk.Button(top, text="⟳ Refresh apps", command=self.refresh_apps)
         self.refresh_btn.pack(side="right")
+        self.pw_btn = ttk.Button(top, text="🔑 Password", command=lambda: self.ensure_password(force=True))
+        self.pw_btn.pack(side="right", padx=6)
 
         # search + list
         mid = ttk.Frame(self)
@@ -120,17 +177,22 @@ class App(tk.Tk):
     def refresh_apps(self):
         if self.proc:
             return
+        # Listing over USB needs no password; over Wi-Fi the tunnel does.
+        if not self._usb_present() and self.ensure_password() is None:
+            self._set_status("Password needed to list over Wi-Fi — click 🔑 Password.")
+            return
         self._set_status("Detecting device and listing apps…")
         self.refresh_btn.configure(state="disabled")
         self.decrypt_btn.configure(state="disabled")
         for i in self.tree.get_children():
             self.tree.delete(i)
         self.apps = []
-        threading.Thread(target=self._run_list, daemon=True).start()
+        env = self._env()
+        threading.Thread(target=self._run_list, args=(env,), daemon=True).start()
 
-    def _run_list(self):
+    def _run_list(self, env):
         try:
-            p = subprocess.run([SCRIPT, "-l"], cwd=HERE, capture_output=True, text=True, timeout=120)
+            p = subprocess.run([SCRIPT, "-l"], cwd=HERE, capture_output=True, text=True, timeout=120, env=env)
             out = strip_ansi(p.stdout + "\n" + p.stderr)
         except Exception as e:
             self.q.put(("list_err", str(e)))
@@ -172,18 +234,22 @@ class App(tk.Tk):
             messagebox.showinfo("ipa decryptor", "Select an app from the list first.")
             return
         name, bundle, pid = self.tree.item(sel[0], "values")
+        if self.ensure_password() is None:   # dumping always needs SSH (file transfer)
+            self._set_status("Password required to decrypt — click 🔑 Password.")
+            return
         out = self.out_var.get().strip() or os.path.join(OUTPUT_DIR, f"{bundle}.ipa")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         self._log(f"\n=== Decrypting {name} ({bundle}) -> {out} ===\n")
         self._set_status(f"Decrypting {name}…")
         self._busy(True)
-        threading.Thread(target=self._run_dump, args=(bundle, out), daemon=True).start()
+        env = self._env()
+        threading.Thread(target=self._run_dump, args=(bundle, out, env), daemon=True).start()
 
-    def _run_dump(self, bundle, out):
+    def _run_dump(self, bundle, out, env):
         try:
             self.proc = subprocess.Popen([SCRIPT, bundle, out], cwd=HERE,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                         text=True, bufsize=1)
+                                         text=True, bufsize=1, env=env)
         except Exception as e:
             self.q.put(("dump_done", 1, str(e)))
             return

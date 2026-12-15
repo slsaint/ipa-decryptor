@@ -21,7 +21,7 @@ PY="$REPO/.venv/bin/python"
 # shellcheck disable=SC1091
 [ -f "$HERE/config.env" ] && source "$HERE/config.env"
 SSH_USER="${SSH_USER:-root}"
-SSH_PASS="${SSH_PASS:-alpine}"
+SSH_PASS="${SSH_PASS:-}"      # no hardcoded default; prompted on demand (see ensure_password)
 DEVICE_HOST="${DEVICE_HOST:-}"
 SSH_PORT="${SSH_PORT:-22}"
 FRIDA_PORT="${FRIDA_PORT:-27042}"
@@ -33,6 +33,22 @@ warn() { echo "${c_yel}warn:${c_rst} $*" >&2; }
 die()  { echo "${c_red}error:${c_rst} $*" >&2; exit 1; }
 
 [ -x "$PY" ] || die "venv python missing at $PY — see README (rebuild the environment)."
+
+# ---- resolve the device SSH password on demand ----
+# Precedence: SSH_PASS from config.env (if set) > IPA_SSH_PASS env (GUI passes this)
+# > interactive prompt. Never hardcoded. Called only when a password is actually
+# needed (the Wi-Fi tunnel, and every dump); listing over USB does not prompt.
+ensure_password() {
+  [ -n "${SSH_PASS:-}" ] && return 0
+  if [ -n "${IPA_SSH_PASS:-}" ]; then SSH_PASS="$IPA_SSH_PASS"; return 0; fi
+  if [ -t 0 ]; then
+    printf 'Device SSH password for %s@%s: ' "$SSH_USER" "${DEVICE_HOST:-usb}" >&2
+    read -rs SSH_PASS; printf '\n' >&2
+    [ -n "$SSH_PASS" ] || die "No password entered."
+  else
+    die "SSH password required — set SSH_PASS in config.env, export IPA_SSH_PASS, or run in a terminal."
+  fi
+}
 
 TUNNEL_PID=""
 cleanup() { [ -n "$TUNNEL_PID" ] && kill "$TUNNEL_PID" 2>/dev/null || true; }
@@ -50,6 +66,7 @@ if usb_present; then
   MODE_DESC="USB"
 elif [ -n "$DEVICE_HOST" ]; then
   # Wi-Fi: forward a local port to the device's frida-server over SSH, then use -R
+  ensure_password   # the tunnel authenticates over SSH
   LPORT="$FRIDA_PORT"
   info "No USB device; using Wi-Fi ($DEVICE_HOST). Starting SSH tunnel to frida-server:$FRIDA_PORT ..."
   DEV_HOST="$DEVICE_HOST" DEV_SSH_PORT="$SSH_PORT" DEV_USER="$SSH_USER" DEV_PASS="$SSH_PASS" \
@@ -59,7 +76,7 @@ elif [ -n "$DEVICE_HOST" ]; then
   # wait for auth + forward
   for i in $(seq 1 10); do
     grep -q "SSH_OK" "$HERE/.tunnel.log" 2>/dev/null && break
-    grep -q "AUTH_FAILED" "$HERE/.tunnel.log" 2>/dev/null && die "SSH auth failed — check SSH_USER/SSH_PASS in config.env"
+    grep -q "AUTH_FAILED" "$HERE/.tunnel.log" 2>/dev/null && die "SSH auth failed — wrong password or user?"
     kill -0 "$TUNNEL_PID" 2>/dev/null || die "tunnel exited early: $(cat "$HERE/.tunnel.log")"
     sleep 1
   done
@@ -97,6 +114,7 @@ info "Output : $OUT"
 info "Conn   : $MODE_DESC"
 
 # ---- anti-debug bypass: close any running instance so dump.py spawns fresh ----
+ensure_password   # needed for the SSH/SCP transfer of the dumped files
 info "Preparing a clean spawn (anti-debug bypass)..."
 "$PY" "$HERE/prekill.py" "$TARGET" "$REMOTE_FOR_PREKILL" || true
 sleep 2

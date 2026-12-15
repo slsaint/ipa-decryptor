@@ -88,13 +88,23 @@ in `frida-ios-dump/dump.py` to see the change.
 
 | Key | Meaning | Default |
 |-----|---------|---------|
-| `SSH_USER` / `SSH_PASS` | device SSH login | `root` / `alpine` |
+| `SSH_USER` | device SSH user | `root` |
+| `SSH_PASS` | device SSH password — **leave blank to be prompted** | *(prompt)* |
 | `DEVICE_HOST` | device IP for Wi-Fi fallback (blank = USB only) | *(blank)* |
 | `SSH_PORT` | device SSH port | `22` |
 | `FRIDA_PORT` | frida-server port on device | `27042` |
 | `OUTPUT_DIR` | where IPAs are written | `./output` |
 
-> `config.env` holds the device password in plaintext, so it is **git-ignored** — keep it local.
+### Password
+
+By default the password is **never stored** — the CLI prompts for it (hidden input) and the GUI
+asks in a masked dialog, only when it's actually needed. For unattended runs you can still set
+`SSH_PASS` in `config.env` (git-ignored, plaintext) or pass it per-run:
+
+```bash
+IPA_SSH_PASS='…' ./decrypt-ipa.sh com.example.app
+```
+
 > If your device runs frida-server on a non-default port, set `FRIDA_PORT` to the one that matches
 > your host's frida version (a mismatched build fails with `connection closed`).
 
