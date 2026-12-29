@@ -1,0 +1,5 @@
+# Dependencies for the ipa-decryptor GUI (ipa-gui.py).
+# Install into the tool's venv:
+#   ./frida-ios-dump/.venv/bin/python -m pip install -r requirements-gui.txt
+ttkbootstrap>=1.10
+pillow>=10

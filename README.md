@@ -5,7 +5,7 @@ wrapping [AloneMonkey/frida-ios-dump](https://github.com/AloneMonkey/frida-ios-d
 
 It adds, on top of the upstream tool:
 
-- **One command / one click** — a CLI launcher and a small Tkinter GUI.
+- **Modern GUI** — a dark ttkbootstrap desktop app with its own icon, plus a CLI launcher.
 - **USB *or* Wi-Fi auto-detect** — uses USB when the device is plugged in, otherwise opens an
   SSH tunnel to the device's frida-server over Wi-Fi and tears it down afterwards.
 - **Anti-debug / RASP handling** — always spawns a fresh instance and attaches at launch, so
@@ -15,13 +15,17 @@ It adds, on top of the upstream tool:
 > **Authorized testing only.** Use this strictly on devices and apps you own or are explicitly
 > authorized to assess. You are responsible for complying with all applicable laws and agreements.
 
+<p align="center"><img src="assets/screenshot.png" alt="ipa decryptor GUI" width="680"></p>
+
 ```
 ipa-decryptor/
 ├── decrypt-ipa.sh          ← CLI entry point
 ├── ipa-decryptor-gui.sh    ← GUI entry point
-├── ipa-gui.py              ← Tkinter GUI
+├── ipa-gui.py              ← ttkbootstrap GUI
 ├── prekill.py              ← closes a running app for a clean spawn
 ├── config.env.example      ← copy to config.env and edit
+├── requirements-gui.txt    ← GUI deps (ttkbootstrap, pillow)
+├── assets/                 ← app icon + screenshot
 ├── output/                 ← decrypted IPAs land here (git-ignored)
 └── frida-ios-dump/         ← upstream tool (its .venv and node_modules are git-ignored)
 ```
@@ -43,6 +47,9 @@ python3 -m venv .venv
 ./.venv/bin/python -m pip install -r requirements.txt
 npm install
 cd ..
+
+# GUI deps (ttkbootstrap, pillow)
+./frida-ios-dump/.venv/bin/python -m pip install -r requirements-gui.txt
 
 # your device settings
 cp config.env.example config.env    # then edit it
